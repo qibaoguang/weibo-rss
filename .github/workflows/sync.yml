@@ -1,0 +1,40 @@
+name: Sync Weibo RSS
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start RSSHub
+        run: |
+          docker run -d --name rsshub -p 1200:1200 \
+            -e WEIBO_COOKIES="${{ secrets.WEIBO_COOKIES }}" \
+            diygod/rsshub:latest
+          sleep 15
+
+      - name: Fetch Feeds
+        run: |
+          curl -sS "http://localhost:1200/weibo/user/5607517441" -o temp1.xml
+          if grep -q "<rss" temp1.xml; then mv temp1.xml user1.xml; fi
+
+          curl -sS "http://localhost:1200/weibo/user/1670458304" -o temp2.xml
+          if grep -q "<rss" temp2.xml; then mv temp2.xml user2.xml; fi
+
+          curl -sS "http://localhost:1200/weibo/group/110006987265861" -o temp_group.xml
+          if grep -q "<rss" temp_group.xml; then mv temp_group.xml group.xml; fi
+
+      - name: Commit and Push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@://github.com"
+          git add *.xml
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update Weibo RSS" && git push)
